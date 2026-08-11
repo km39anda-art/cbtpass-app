@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CBT Pass 進捗管理</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0f4f8; color: #333; }
+  
+  .header { background: linear-gradient(135deg, #1a73e8, #0d47a1); color: white; padding: 16px; text-align: center; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+  .header h1 { font-size: 20px; font-weight: bold; }
+  .header p { font-size: 12px; opacity: 0.85; margin-top: 4px; }
+
+  .tab-bar { display: flex; background: white; border-bottom: 2px solid #e0e0e0; position: sticky; top: 60px; z-index: 99; }
+  .tab-btn { flex: 1; padding: 12px 4px; font-size: 13px; border: none; background: none; cursor: pointer; color: #666; font-weight: 500; transition: all 0.2s; }
+  .tab-btn.active { color: #1a73e8; border-bottom: 3px solid #1a73e8; margin-bottom: -2px; }
+
+  .tab-content { display: none; padding: 16px; }
+  .tab-content.active { display: block; }
+
+  /* 進捗サマリー */
+  .summary-card { background: white; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .summary-title { font-size: 14px; color: #666; margin-bottom: 8px; }
+  .progress-bar-wrap { background: #e8f0fe; border-radius: 999px; height: 12px; overflow: hidden; margin: 8px 0; }
+  .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #1a73e8, #42a5f5); border-radius: 999px; transition: width 0.4s; }
+  .progress-text { font-size: 13px; color: #555; text-align: right; }
+
+  /* セクション */
+  .section { background: white; border-radius: 12px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); overflow: hidden; }
+  .section-header { padding: 14px 16px; font-size: 15px; font-weight: bold; color: white; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+  .section-header .section-progress { font-size: 12px; opacity: 0.85; }
+  .section-body { display: none; }
+  .section-body.open { display: block; }
+
+  /* カラー */
+  .color-A { background: #1565c0; }
+  .color-B { background: #2e7d32; }
+  .color-C { background: #6a1b9a; }
+  .color-D { background: #e65100; }
+  .color-E { background: #c62828; }
+
+  /* 項目行 */
+  .item-row { display: flex; align-items: center; padding: 10px 16px; border-bottom: 1px solid #f0f0f0; gap: 10px; }
+  .item-row:last-child { border-bottom: none; }
+  .item-row.sub { padding-left: 32px; background: #fafafa; }
+  .item-row.subsub { padding-left: 48px; background: #f5f5f5; }
+  .item-code { font-size: 11px; color: #888; min-width: 70px; font-family: monospace; }
+  .item-name { flex: 1; font-size: 13px; line-height: 1.4; }
+  .check-btn { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #ccc; background: white; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 14px; transition: all 0.2s; flex-shrink: 0; }
+  .check-btn.done { background: #1a73e8; border-color: #1a73e8; color: white; }
+
+  /* 間違い問題タブ */
+  .wrong-form { background: white; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .wrong-form h3 { font-size: 15px; font-weight: bold; margin-bottom: 12px; color: #1a73e8; }
+  .form-row { margin-bottom: 10px; }
+  .form-row label { font-size: 12px; color: #666; display: block; margin-bottom: 4px; }
+  .form-row input, .form-row textarea, .form-row select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; font-family: inherit; }
+  .form-row textarea { height: 80px; resize: vertical; }
+  .btn-add { width: 100%; padding: 12px; background: #1a73e8; color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; }
+  .btn-add:active { background: #1557b0; }
+
+  .wrong-list { display: flex; flex-direction: column; gap: 12px; }
+  .wrong-card { background: white; border-radius: 12px; padding: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); border-left: 4px solid #e53935; }
+  .wrong-card.reviewed { border-left-color: #43a047; opacity: 0.7; }
+  .wrong-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .wrong-card-code { font-size: 12px; font-weight: bold; color: #1a73e8; background: #e8f0fe; padding: 2px 8px; border-radius: 999px; }
+  .wrong-card-qnum { font-size: 12px; color: #666; }
+  .wrong-card-q { font-size: 14px; margin-bottom: 6px; font-weight: 500; }
+  .wrong-card-a { font-size: 13px; color: #555; background: #f5f5f5; padding: 8px; border-radius: 6px; margin-bottom: 8px; }
+  .wrong-card-footer { display: flex; gap: 8px; }
+  .btn-reviewed { flex: 1; padding: 8px; border: none; border-radius: 6px; font-size: 13px; cursor: pointer; background: #e8f5e9; color: #2e7d32; font-weight: 500; }
+  .btn-reviewed.done { background: #c8e6c9; }
+  .btn-delete { padding: 8px 12px; border: none; border-radius: 6px; font-size: 13px; cursor: pointer; background: #ffebee; color: #c62828; }
+
+  .filter-bar { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; padding-bottom: 4px; }
+  .filter-btn { padding: 6px 14px; border-radius: 999px; border: 1px solid #ddd; background: white; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .filter-btn.active { background: #1a73e8; color: white; border-color: #1a73e8; }
+
+  .empty-msg { text-align: center; color: #aaa; padding: 40px 20px; font-size: 14px; }
+
+  /* 統計タブ */
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+  .stat-card { background: white; border-radius: 12px; padding: 16px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .stat-num { font-size: 28px; font-weight: bold; color: #1a73e8; }
+  .stat-label { font-size: 12px; color: #888; margin-top: 4px; }
+  .section-stat { background: white; border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .section-stat-header { display: flex; justify-content: space-between; margin-bottom: 6px; }
+  .section-stat-name { font-size: 14px; font-weight: 500; }
+  .section-stat-num { font-size: 13px; color: #666; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🦷 CBT Pass 進捗管理</h1>
+  <p id="headerProgress">読み込み中...</p>
+</div>
+
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="switchTab('progress')">📚 進捗</button>
+  <button class="tab-btn" onclick="switchTab('wrong')">❌ 間違い</button>
+  <button class="tab-btn" onclick="switchTab('stats')">📊 統計</button>
+</div>
+
+<div id="tab-progress" class="tab-content active">
+  <div class="summary-card">
+    <div class="summary-title">全体の進捗</div>
+    <div class="progress-bar-wrap"><div class="progress-bar-fill" id="totalBar" style="width:0%"></div></div>
+    <div class="progress-text" id="totalText">0 / 0 項目完了</div>
+  </div>
+  <div id="chapterList"></div>
+</div>
+
+<div id="tab-wrong" class="tab-content">
+  <div class="wrong-form">
+    <h3>➕ 間違い問題を追加</h3>
+    <div class="form-row">
+      <label>章・項目</label>
+      <select id="wrongChapter"></select>
+    </div>
+    <div class="form-row">
+      <label>問題番号（例: 問35）</label>
+      <input type="text" id="wrongQNum" placeholder="問○○">
+    </div>
+    <div class="form-row">
+      <label>問題内容（省略可）</label>
+      <textarea id="wrongQ" placeholder="問題の内容やポイント"></textarea>
+    </div>
+    <div class="form-row">
+      <label>正解・解説</label>
+      <textarea id="wrongA" placeholder="正解と解説を入力"></textarea>
+    </div>
+    <button class="btn-add" onclick="addWrong()">追加する</button>
+  </div>
+
+  <div class="filter-bar" id="filterBar">
+    <button class="filter-btn active" onclick="setFilter('all')">すべて</button>
+    <button class="filter-btn" onclick="setFilter('unreviewed')">未復習</button>
+    <button class="filter-btn" onclick="setFilter('reviewed')">復習済</button>
+  </div>
+
+  <div class="wrong-list" id="wrongList"></div>
+</div>
+
+<div id="tab-stats" class="tab-content">
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-num" id="statTotal">0</div>
+      <div class="stat-label">総項目数</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" id="statDone">0</div>
+      <div class="stat-label">完了項目</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" id="statWrong">0</div>
+      <div class="stat-label">間違い問題</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" id="statReviewed">0</div>
+      <div class="stat-label">復習済み</div>
+    </div>
+  </div>
+  <div id="sectionStats"></div>
+</div>
+
+<script>
+// =====================
+// チャプターデータ（CBTPASS第8版）
+// =====================
+const chapters = [
+  {
+    id: 'A', name: 'A　歯科医師として求められる基本的な資質・能力', color: 'color-A',
+    items: [
+      { id: 'A-1', name: 'プロフェッショナリズム', level: 0 },
+      { id: 'A-1-1)', name: '医の倫理と生命倫理', level: 1 },
+      { id: 'A-1-2)', name: '患者中心の視点', level: 1 },
+      { id: 'A-1-3)', name: '歯科医師としての責務と裁量権', level: 1 },
+      { id: 'A-2', name: '医学知識と問題対応能力', level: 0 },
+      { id: 'A-2-1)', name: '課題探求・解決能力', level: 1 },
+      { id: 'A-2-2)', name: '学修の在り方', level: 1 },
+      { id: 'A-3', name: '診療技能と患者ケア', level: 0 },
+      { id: 'A-4', name: 'コミュニケーション能力', level: 0 },
+      { id: 'A-4-1)', name: 'コミュニケーション', level: 1 },
+      { id: 'A-4-2)', name: '患者と歯科医師の関係', level: 1 },
+      { id: 'A-5', name: 'チーム医療の実践', level: 0 },
+      { id: 'A-5-1)', name: '患者中心のチーム医療', level: 1 },
+      { id: 'A-6', name: '医療の質と安全の管理', level: 0 },
+      { id: 'A-6-1)', name: '安全性の確保', level: 1 },
+      { id: 'A-6-2)', name: '医療上の事故等への対処と予防', level: 1 },
+      { id: 'A-6-3)', name: '医療従事者の健康と安全', level: 1 },
+      { id: 'A-7', name: '社会における医療の実践', level: 0 },
+      { id: 'A-7-1)', name: '地域医療への貢献', level: 1 },
+      { id: 'A-7-2)', name: '国際医療への貢献', level: 1 },
+      { id: 'A-8', name: '科学的探究', level: 0 },
+      { id: 'A-8-1)', name: '医学研究への志向の涵養（研究マインドの涵養）', level: 1 },
+      { id: 'A-9', name: '生涯にわたって共に学ぶ姿勢', level: 0 },
+      { id: 'A-9-1)', name: '生涯学習への準備', level: 1 },
+    ]
+  },
+  {
+    id: 'B', name: 'B　社会と歯学', color: 'color-B',
+    items: [
+      { id: 'B-1', name: '健康の概念', level: 0 },
+      { id: 'B-2', name: '健康と社会、環境', level: 0 },
+      { id: 'B-2-1)', name: '歯科医師法・歯科医療関係法規', level: 1 },
+      { id: 'B-2-2)', name: '保健・医療・福祉・介護の制度', level: 1 },
+      { id: 'B-2-3)', name: '歯科による個人識別', level: 1 },
+      { id: 'B-2-4)', name: '環境と健康', level: 1 },
+      { id: 'B-3', name: '予防と健康管理', level: 0 },
+      { id: 'B-3-1)', name: '予防の概念', level: 1 },
+      { id: 'B-3-2)', name: '歯科疾患の予防と健康管理', level: 1 },
+      { id: 'B-4', name: '疫学・保健医療統計', level: 0 },
+      { id: 'B-4-1)', name: '歯科疾患の疫学', level: 1 },
+      { id: 'B-4-2)', name: '保健医療統計', level: 1 },
+      { id: 'B-4-3)', name: '保健医療情報', level: 1 },
+    ]
+  },
+  {
+    id: 'C', name: 'C　生命科学', color: 'color-C',
+    items: [
+      { id: 'C-1', name: '基礎自然科学', level: 0 },
+      { id: 'C-1-1)', name: '生体を構成する物質の化学的基礎', level: 1 },
+      { id: 'C-1-2)', name: '生体現象の物理学的基礎', level: 1 },
+      { id: 'C-2', name: '生命の分子的基盤', level: 0 },
+      { id: 'C-2-1)', name: '生命を構成する基本物質', level: 1 },
+      { id: 'C-2-2)', name: '遺伝子と遺伝', level: 1 },
+      { id: 'C-2-3)', name: '細胞の構造と機能', level: 1 },
+      { id: 'C-2-4)', name: '細胞の情報伝達機構', level: 1 },
+      { id: 'C-3', name: '人体の構造と機能', level: 0 },
+      { id: 'C-3-1)', name: '身体の部位と方向用語', level: 1 },
+      { id: 'C-3-2)', name: '組織、器官及び個体の発生と成長', level: 1 },
+      { id: 'C-3-3)', name: '組織、器官及び個体の老化', level: 1 },
+      { id: 'C-3-4)', name: '身体を構成する組織と器官', level: 1 },
+      { id: 'C-3-4)-1', name: '上皮組織と皮膚・粘膜系', level: 2 },
+      { id: 'C-3-4)-2', name: '支持組織と骨格系', level: 2 },
+      { id: 'C-3-4)-3', name: '筋組織と筋系', level: 2 },
+      { id: 'C-3-4)-4', name: '血液・リンパと循環器系', level: 2 },
+      { id: 'C-3-4)-5', name: '神経系', level: 2 },
+      { id: 'C-3-4)-6', name: '感覚器系と感覚', level: 2 },
+      { id: 'C-3-4)-7', name: '消化器系', level: 2 },
+      { id: 'C-3-4)-8', name: '呼吸器系', level: 2 },
+      { id: 'C-3-4)-9', name: '内分泌系とホメオスタシス', level: 2 },
+      { id: 'C-3-4)-10', name: '泌尿器系と体液・電解質調節', level: 2 },
+      { id: 'C-3-4)-11', name: '生殖器系', level: 2 },
+      { id: 'C-4', name: '感染と免疫', level: 0 },
+      { id: 'C-4-1)', name: '感染', level: 1 },
+      { id: 'C-4-2)', name: '免疫', level: 1 },
+      { id: 'C-5', name: '病因と病態', level: 0 },
+      { id: 'C-5-1)', name: '病因論と先天異常', level: 1 },
+      { id: 'C-5-2)', name: '細胞傷害、組織傷害及び萎縮', level: 1 },
+      { id: 'C-5-3)', name: '修復と再生', level: 1 },
+      { id: 'C-5-4)', name: '循環障害', level: 1 },
+      { id: 'C-5-5)', name: '炎症', level: 1 },
+      { id: 'C-5-6)', name: '腫瘍', level: 1 },
+      { id: 'C-5-7)', name: '個体の死', level: 1 },
+      { id: 'C-6', name: '生体と薬物', level: 0 },
+      { id: 'C-6-1)', name: '薬物と医薬品', level: 1 },
+      { id: 'C-6-2)', name: '薬理作用', level: 1 },
+      { id: 'C-6-3)', name: '薬物の適用と体内動態', level: 1 },
+      { id: 'C-6-4)', name: '薬物の副作用と有害作用', level: 1 },
+    ]
+  },
+  {
+    id: 'D', name: 'D　歯科医療機器（歯科材料・器械・器具）', color: 'color-D',
+    items: [
+      { id: 'D-1', name: '歯科医療機器（歯科材料・器械・器具）の特性と用途', level: 0 },
+      { id: 'D-2', name: '歯科材料の種類、用途、成分・組成、特性、操作方法', level: 0 },
+    ]
+  },
+  {
+    id: 'E', name: 'E　臨床歯学', color: 'color-E',
+    items: [
+      { id: 'E-1', name: '【E-1】診療の基本', level: 0 },
+      { id: 'E-1-1)', name: '診察の基本', level: 1 },
+      { id: 'E-1-2)', name: '画像検査を用いた診断', level: 1 },
+      { id: 'E-1-3)', name: '臨床検査', level: 1 },
+      { id: 'E-1-4)', name: '歯科医療に必要な麻酔と全身管理', level: 1 },
+      { id: 'E-1-4)-1', name: '全身管理', level: 2 },
+      { id: 'E-1-4)-2', name: '精神鎮静法', level: 2 },
+      { id: 'E-1-4)-3', name: '局所麻酔法', level: 2 },
+      { id: 'E-1-4)-4', name: '全身麻酔法', level: 2 },
+      { id: 'E-1-5)', name: '小手術', level: 1 },
+      { id: 'E-1-6)', name: '救急処置', level: 1 },
+      { id: 'E-2', name: '【E-2】口腔・顎顔面領域の常態と疾患', level: 0 },
+      { id: 'E-2-1)', name: '頭頸部の基本構造と機能', level: 1 },
+      { id: 'E-2-2)', name: '口腔領域の構造と機能', level: 1 },
+      { id: 'E-2-3)', name: '口腔・顎顔面領域の発生と加齢変化', level: 1 },
+      { id: 'E-2-4)', name: '口腔・顎顔面領域の疾患', level: 1 },
+      { id: 'E-2-4)-1', name: '先天異常及び後天異常', level: 2 },
+      { id: 'E-2-4)-2', name: '外傷', level: 2 },
+      { id: 'E-2-4)-3', name: '炎症', level: 2 },
+      { id: 'E-2-4)-4', name: '口腔粘膜疾患', level: 2 },
+      { id: 'E-2-4)-5', name: '嚢胞', level: 2 },
+      { id: 'E-2-4)-6', name: '腫瘍及び腫瘍類似疾患', level: 2 },
+      { id: 'E-2-4)-7', name: '顎関節疾患', level: 2 },
+      { id: 'E-2-4)-8', name: '唾液腺疾患', level: 2 },
+      { id: 'E-2-4)-9', name: '神経性疾患', level: 2 },
+      { id: 'E-2-4)-10', name: '口腔・顎顔面領域に症状を呈する疾患', level: 2 },
+      { id: 'E-2-4)-11', name: '口腔・顎顔面領域の機能障害', level: 2 },
+      { id: 'E-3', name: '【E-3】歯と歯周組織の常態と疾患', level: 0 },
+      { id: 'E-3-1)', name: '歯と歯周組織の発生及び構造と機能', level: 1 },
+      { id: 'E-3-2)', name: '歯と歯周組織の疾患の特徴と病因', level: 1 },
+      { id: 'E-3-3)', name: '歯と歯周組織の疾患の診断と治療', level: 1 },
+      { id: 'E-3-3)-1', name: 'う蝕その他の歯の硬組織疾患の診断と治療', level: 2 },
+      { id: 'E-3-3)-2', name: '歯髄・根尖性歯周疾患の診断と治療', level: 2 },
+      { id: 'E-3-3)-3', name: '歯周疾患の診断と治療', level: 2 },
+      { id: 'E-3-4)', name: '歯質と歯の欠損の診断と治療', level: 1 },
+      { id: 'E-3-4)-1', name: 'クラウンブリッジによる治療', level: 2 },
+      { id: 'E-3-4)-2', name: '可撤性義歯（部分床義歯、全部床義歯）', level: 2 },
+      { id: 'E-3-4)-3', name: 'デンタルインプラント', level: 2 },
+      { id: 'E-4', name: '【E-4】矯正歯科・小児歯科治療', level: 0 },
+      { id: 'E-4-1)', name: '不正咬合の治療', level: 1 },
+      { id: 'E-4-2)', name: '小児の歯科治療', level: 1 },
+      { id: 'E-5', name: '【E-5】高齢者、障害者、精神・心身医学的疾患', level: 0 },
+      { id: 'E-5-1)', name: '高齢者の歯科治療', level: 1 },
+      { id: 'E-5-2)', name: '障害者の歯科治療', level: 1 },
+      { id: 'E-5-3)', name: '精神・心身医学的疾患', level: 1 },
+      { id: 'E-6', name: '【E-6】医師と連携するために必要な医学的知識', level: 0 },
+    ]
+  }
+];
+
+// =====================
+// データ管理
+// =====================
+let checkedItems = JSON.parse(localStorage.getItem('cbt_checked') || '{}');
+let wrongQuestions = JSON.parse(localStorage.getItem('cbt_wrong') || '[]');
+let currentFilter = 'all';
+
+function saveChecked() { localStorage.setItem('cbt_checked', JSON.stringify(checkedItems)); }
+function saveWrong() { localStorage.setItem('cbt_wrong', JSON.stringify(wrongQuestions)); }
+
+// =====================
+// 進捗タブ描画
+// =====================
+function renderProgress() {
+  const list = document.getElementById('chapterList');
+  list.innerHTML = '';
+  let totalItems = 0, totalDone = 0;
+
+  chapters.forEach(ch => {
+    const chItems = ch.items.length;
+    const chDone = ch.items.filter(it => checkedItems[it.id]).length;
+    totalItems += chItems;
+    totalDone += chDone;
+    const pct = chItems > 0 ? Math.round(chDone / chItems * 100) : 0;
+
+    const sec = document.createElement('div');
+    sec.className = 'section';
+
+    const header = document.createElement('div');
+    header.className = `section-header ${ch.color}`;
+    header.innerHTML = `
+      <span>${ch.name}</span>
+      <span class="section-progress">${chDone}/${chItems} (${pct}%)</span>
+    `;
+    header.onclick = () => {
+      body.classList.toggle('open');
+    };
+
+    const body = document.createElement('div');
+    body.className = 'section-body';
+
+    ch.items.forEach(item => {
+      const row = document.createElement('div');
+      const levelClass = item.level === 0 ? '' : item.level === 1 ? 'sub' : 'subsub';
+      row.className = `item-row ${levelClass}`;
+      const isDone = !!checkedItems[item.id];
+      row.innerHTML = `
+        <span class="item-code">${item.id}</span>
+        <span class="item-name">${item.name}</span>
+        <button class="check-btn ${isDone ? 'done' : ''}" onclick="toggleCheck('${item.id}', this)">
+          ${isDone ? '✓' : ''}
+        </button>
+      `;
+      body.appendChild(row);
+    });
+
+    sec.appendChild(header);
+    sec.appendChild(body);
+    list.appendChild(sec);
+  });
+
+  const pct = totalItems > 0 ? Math.round(totalDone / totalItems * 100) : 0;
+  document.getElementById('totalBar').style.width = pct + '%';
+  document.getElementById('totalText').textContent = `${totalDone} / ${totalItems} 項目完了 (${pct}%)`;
+  document.getElementById('headerProgress').textContent = `進捗: ${totalDone}/${totalItems} (${pct}%)`;
+}
+
+function toggleCheck(id, btn) {
+  checkedItems[id] = !checkedItems[id];
+  saveChecked();
+  btn.classList.toggle('done', checkedItems[id]);
+  btn.textContent = checkedItems[id] ? '✓' : '';
+  renderProgress();
+  renderStats();
+}
+
+// =====================
+// 間違い問題タブ
+// =====================
+function buildChapterSelect() {
+  const sel = document.getElementById('wrongChapter');
+  sel.innerHTML = '';
+  chapters.forEach(ch => {
+    ch.items.forEach(item => {
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      opt.textContent = `${item.id} ${item.name}`;
+      sel.appendChild(opt);
+    });
+  });
+}
+
+function addWrong() {
+  const chapter = document.getElementById('wrongChapter').value;
+  const qnum = document.getElementById('wrongQNum').value.trim();
+  const q = document.getElementById('wrongQ').value.trim();
+  const a = document.getElementById('wrongA').value.trim();
+  if (!qnum) { alert('問題番号を入力してください'); return; }
+  if (!a) { alert('正解・解説を入力してください'); return; }
+  wrongQuestions.unshift({ id: Date.now(), chapter, qnum, q, a, reviewed: false });
+  saveWrong();
+  document.getElementById('wrongQNum').value = '';
+  document.getElementById('wrongQ').value = '';
+  document.getElementById('wrongA').value = '';
+  renderWrong();
+  renderStats();
+}
+
+function setFilter(f) {
+  currentFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+  renderWrong();
+}
+
+function renderWrong() {
+  const list = document.getElementById('wrongList');
+  let filtered = wrongQuestions;
+  if (currentFilter === 'unreviewed') filtered = wrongQuestions.filter(w => !w.reviewed);
+  if (currentFilter === 'reviewed') filtered = wrongQuestions.filter(w => w.reviewed);
+
+  if (filtered.length === 0) {
+    list.innerHTML = '<div class="empty-msg">📭 該当する問題がありません</div>';
+    return;
+  }
+
+  list.innerHTML = filtered.map(w => `
+    <div class="wrong-card ${w.reviewed ? 'reviewed' : ''}">
+      <div class="wrong-card-header">
+        <span class="wrong-card-code">${w.chapter}</span>
+        <span class="wrong-card-qnum">${w.qnum}</span>
+      </div>
+      ${w.q ? `<div class="wrong-card-q">📝 ${w.q}</div>` : ''}
+      <div class="wrong-card-a">💡 ${w.a}</div>
+      <div class="wrong-card-footer">
+        <button class="btn-reviewed ${w.reviewed ? 'done' : ''}" onclick="toggleReviewed(${w.id})">
+          ${w.reviewed ? '✅ 復習済み' : '📖 復習済みにする'}
+        </button>
+        <button class="btn-delete" onclick="deleteWrong(${w.id})">🗑️</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function toggleReviewed(id) {
+  const w = wrongQuestions.find(q => q.id === id);
+  if (w) { w.reviewed = !w.reviewed; saveWrong(); renderWrong(); renderStats(); }
+}
+
+function deleteWrong(id) {
+  if (!confirm('この問題を削除しますか？')) return;
+  wrongQuestions = wrongQuestions.filter(q => q.id !== id);
+  saveWrong();
+  renderWrong();
+  renderStats();
+}
+
+// =====================
+// 統計タブ
+// =====================
+function renderStats() {
+  let totalItems = 0, totalDone = 0;
+  chapters.forEach(ch => {
+    totalItems += ch.items.length;
+    totalDone += ch.items.filter(it => checkedItems[it.id]).length;
+  });
+  const reviewed = wrongQuestions.filter(w => w.reviewed).length;
+
+  document.getElementById('statTotal').textContent = totalItems;
+  document.getElementById('statDone').textContent = totalDone;
+  document.getElementById('statWrong').textContent = wrongQuestions.length;
+  document.getElementById('statReviewed').textContent = reviewed;
+
+  const secStats = document.getElementById('sectionStats');
+  secStats.innerHTML = chapters.map(ch => {
+    const done = ch.items.filter(it => checkedItems[it.id]).length;
+    const total = ch.items.length;
+    const pct = total > 0 ? Math.round(done / total * 100) : 0;
+    return `
+      <div class="section-stat">
+        <div class="section-stat-header">
+          <span class="section-stat-name">${ch.id}章</span>
+          <span class="section-stat-num">${done}/${total} (${pct}%)</span>
+        </div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill" style="width:${pct}%"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// =====================
+// タブ切り替え
+// =====================
+function switchTab(tab) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// =====================
+// 初期化
+// =====================
+renderProgress();
+buildChapterSelect();
+renderWrong();
+renderStats();
+</script>
+</body>
+</html>
